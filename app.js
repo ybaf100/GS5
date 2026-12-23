@@ -114,7 +114,8 @@ const who = name => `<button type="button" class="who" data-who="${esc(name)}">$
 const track = (v, max) => `<span class="track"><i style="width:${v / max * 100}%;min-width:${v ? 2 : 0}px"></i></span>`;
 const row = (r, max, u, big) => {
   const val = `<span class="val">${fmt(r.v, u)}</span>`, bar = track(r.v, max);
-  return `<li data-name="${esc(r.name)}"><span class="rank">${r.rank}</span>${face(r.name)}${who(r.name)}${big ? bar + val : val + bar}</li>`;
+  const note = r.note ? `<span class="hint">${r.note}</span>` : "";
+  return `<li data-name="${esc(r.name)}"><span class="rank">${r.rank}</span>${face(r.name)}${who(r.name)}${big ? bar + val : val + note + bar}</li>`;
 };
 const maxOf = l => Math.max(...l.map(r => r.v));
 
@@ -127,11 +128,11 @@ $("#totals").innerHTML = [["플레이타임 합계", n(Math.round(sum("play") / 
   .map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
 
 // 순위판 한 장: 5위까지 보이고 나머지는 접어 둔다
-function card(title, desc, l, u) {
+function card(title, desc, l, u, show = 5) {
   if (!l.length) return "";
-  const m = maxOf(l), rest = l.length - 5;
-  return `<article class="card"><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ""}<ol class="rows">${l.slice(0, 5).map(r => row(r, m, u)).join("")}</ol>${
-    rest > 0 ? `<ol class="rows" hidden>${l.slice(5).map(r => row(r, m, u)).join("")}</ol><button type="button" class="more" aria-expanded="false" data-rest="${rest}">나머지 ${rest}명 보기</button>` : ""}</article>`;
+  const m = maxOf(l), rest = l.length - show;
+  return `<article class="card"><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ""}<ol class="rows">${l.slice(0, show).map(r => row(r, m, u)).join("")}</ol>${
+    rest > 0 ? `<ol class="rows" hidden>${l.slice(show).map(r => row(r, m, u)).join("")}</ol><button type="button" class="more" aria-expanded="false" data-rest="${rest}">나머지 ${rest}명 보기</button>` : ""}</article>`;
 }
 
 // 플레이타임과 순위판
@@ -150,7 +151,7 @@ $("#fight").insertAdjacentHTML("afterend", `<section id="deaths"><h2>사망 원�
   common.map(([c, v]) => card(esc(c), `모두 합쳐 ${n(v)}번`, byCause(c), "번")).join("")}${
   rare.length ? `<article class="card"><h3>희귀한 죽음</h3><p>모두 합쳐 한두 번뿐인 원인</p><ul class="rare">${
     rare.map(([c]) => `<li><span>${esc(c)}</span><span>${byCause(c).map(r => who(r.name) + (r.v > 1 ? ` ${r.v}번` : "")).join(", ")}</span></li>`).join("")}</ul></article>` : ""}</div></section>`);
-$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["칭호", "titles"], ["접속 시간", "when"], ...CATS.slice(0, 2), ["사망 원인", "deaths"], ...CATS.slice(2), ["사람 사이", "people"], ["킬 기록", "kills"]]
+$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["1:1 비교", "versus"], ["최초 기록", "first"], ["접속", "when"], ["전투", "fight"], ["사망 원인", "deaths"], ...CATS.slice(2), ["강화", "power"], ["사람 사이", "people"]]
   .map(([l, id]) => `<a href="#${id}">${l}</a>`).join("");
 
 // 관왕: 플레이타임과 모든 순위판의 1위 수 (공동 1위 포함)
@@ -230,13 +231,119 @@ $("#killlog").innerHTML = fights.map((f, i) => {
     many ? `<details><summary>한 건씩 보기</summary><ol>${f.map(k => `<li>${k.t.slice(11)}, ${life(k)}</li>`).join("")}</ol></details>` : ""}</div></li>`;
 }).join("");
 
+// 날짜 표기
+const day = t => `${+t.slice(5, 7)}월 ${+t.slice(8, 10)}일`, clock = t => t.slice(11, 16);
+const when = t => `<time datetime="${t.replace(" ", "T")}">${day(t)} ${clock(t)}</time>`;
+
+// 허무한 죽음
+const Z = D.silly, note = (l, f) => rank(l.map(x => ({ name: x.name, v: x.v, note: f && f(x) })), false);
+$("#deaths").insertAdjacentHTML("afterend", `<section id="silly"><h2>허무한 죽음</h2><div class="grid four">${[
+  card("10초도 못 버틴 목숨", "부활하고 10초 안에 다시 죽은 횟수", note(Z.quick), "번"),
+  card("1분 안에 가장 많이 사망", "60초 동안 몰아서 죽은 최고 기록", note(Z.burst, x => `${day(x.t)} ${clock(x.t)}, 주로 ${esc(x.cause)}`), "번"),
+  card("같은 이유로 연속 사망", "다른 원인이 끼지 않고 이어진 횟수", note(Z.chain, x => esc(x.cause)), "번"),
+  card("오래 버텼는데 한순간에", "길게 살다가 끝난 목숨", note(Z.lost, x => `${day(x.t)}, ${esc(x.cause)}`), "t"),
+].join("")}</div></section>`);
+
+// 서버 최초 기록
+const firstName = w => w === "사망" ? "첫 사망" : w === "플레이어 처치" ? "첫 킬" : `첫 ${w}`;
+const people = l => l.map(x => `<span class="by" data-name="${esc(x)}">${face(x)}${who(x)}</span>`).join("");
+$("#firstitems").innerHTML = D.first.item.map(x => `<li>${when(x.t)}<b>${firstName(x.what)}</b><span>${people(x.by)}</span></li>`).join("");
+const firstCount = Object.fromEntries(P.map(p => [p.name, 0]));
+for (const x of [...D.first.item, ...D.first.adv, ...D.first.struct]) if (x.what !== "사망") for (const b of x.by) firstCount[b]++;
+$("#firstrank").innerHTML = card("최초 기록을 가장 많이 가진 사람", "아이템, 도전과제, 구조물을 합친 수. 첫 사망은 뺐습니다",
+  rank(P.filter(p => firstCount[p.name]).map(p => ({ name: p.name, v: firstCount[p.name] })), false), "개", 12);
+$("#firstmore").innerHTML = [["도전과제", D.first.adv], ["구조물", D.first.struct]].map(([t, l]) =>
+  `<details><summary>${t} 최초 달성 ${l.length}개 모두 보기</summary><ol class="firstlist">${l.map(x => `<li>${when(x.t)}<b>${esc(x.what)}</b><span>${people(x.by)}</span></li>`).join("")}</ol></details>`).join("");
+
+// 동시 접속
+const O = D.online;
+$("#peaktext").textContent = `${day(O.peak.t)} ${clock(O.peak.t)}에 ${O.peak.n}명이 처음으로 한꺼번에 있었습니다. ${O.peak.n}명이 모인 시간은 모두 합쳐 ${F.t(O.peak.sec)}입니다.`;
+$("#peakwho").innerHTML = O.peak.who.map(x => `<li class="by" data-name="${esc(x)}">${face(x)}${who(x)}</li>`).join("");
+const dates = [];
+for (let d = new Date(D.from + "T00:00Z"); d <= new Date(D.to + "T00:00Z"); d.setUTCDate(d.getUTCDate() + 1)) dates.push(d.toISOString().slice(0, 10));
+$("#daily").innerHTML = dates.map(d => {
+  const x = O.days[d], t = x ? `${day(d)} ${clock(x.t)}, ${x.n}명: ${x.who.join(", ")}` : `${day(d)}, 접속 없음`;
+  return `<li data-tip="${esc(t)}" aria-label="${esc(t)}"><b>${x ? x.n : 0}</b><i style="--h:${x ? x.n / O.peak.n : 0}"></i><span>${+d.slice(8)}</span></li>`;
+}).join("");
+
+// 강화 경쟁
+const steps = [...new Map(P.flatMap(p => p.ups).map(u => [u.k + u.n, u])).values()]
+  .sort((a, b) => ["체력", "성급함", "포화"].indexOf(a.k) - ["체력", "성급함", "포화"].indexOf(b.k) || a.n - b.n);
+const got = (p, s) => p.ups.find(u => u.k === s.k && u.n === s.n)?.t;
+const top = p => p.ups.filter(u => u.k === "체력").at(-1) || { n: 0, t: "" };
+const racers = P.filter(p => p.ups.length).sort((a, b) => top(b).n - top(a).n || top(a).t.localeCompare(top(b).t));
+const lead = Object.fromEntries(steps.map(s => [s.k + s.n, racers.map(p => got(p, s)).filter(Boolean).sort()[0]]));
+const none = P.filter(p => !p.ups.length).map(p => p.name).join(", ");
+$("#powerlead").textContent = `각 단계에 도달한 때입니다. 진한 칸이 서버에서 가장 먼저 도달한 사람입니다.${none ? ` ${none}: 강화 기록 없음.` : ""}`;
+$("#powertable").innerHTML = `<thead><tr><th></th>${steps.map(s => `<th scope="col">${s.k}<br>${s.n}</th>`).join("")}</tr></thead><tbody>${
+  racers.map(p => `<tr data-name="${esc(p.name)}"><th scope="row">${who(p.name)}</th>${steps.map(s => {
+    const t = got(p, s);
+    return t ? `<td class="${t === lead[s.k + s.n] ? "lead1" : "on"}">${+t.slice(8, 10)}일<br>${clock(t)}</td>` : "<td></td>";
+  }).join("")}</tr>`).join("")}</tbody>`;
+
+// 1:1 비교
+const SHAME = new Set(["death", "deathrate", "taken", "afk", "afkPct", "blink", "artist"]);
+const groups = [["접속", [["play", "플레이타임", "", "t"], ...CATS[0][2]]], ...CATS.slice(1).map(c => [c[0], c[2]])]
+  .map(([t, l]) => [t, l.filter(b => !SHAME.has(b[0]))]);
+groups.push(["점수에 넣지 않은 기록", BOARDS.filter(b => SHAME.has(b[0])), true]);
+const vsa = $("#vsa"), vsb = $("#vsb");
+vsa.innerHTML = vsb.innerHTML = play.map(r => `<option>${esc(r.name)}</option>`).join("");
+function versus() {
+  const a = P.find(p => p.name === vsa.value), b = P.find(p => p.name === vsb.value), score = [0, 0, 0];
+  const html = groups.map(([t, list, off]) => {
+    const sub = [0, 0];
+    const rows = list.map(([k, name, , u]) => {
+      const x = a.s[k], y = b.s[k];
+      if (x == null && y == null || !x && !y) return "";
+      const w = x === y ? 2 : x == null ? 1 : y == null ? 0 : (x > y) === !isRace(k) ? 0 : 1;
+      if (!off) { score[w]++; if (w < 2) sub[w]++; }
+      const cell = v => v == null ? "아직" : fmt(v, u);
+      return `<li${off || w === 2 ? "" : ` class="w${w}"`}><span>${cell(x)}</span><b>${name}</b><span>${cell(y)}</span></li>`;
+    }).join("");
+    return `<article class="card"><h3>${t}${off ? "" : `<em>${sub[0]} : ${sub[1]}</em>`}</h3><ol class="vsrows">${rows}</ol></article>`;
+  }).join("");
+  const all = score[0] + score[1] || 1;
+  $("#vsscore").innerHTML = `<div>${face(a.name)}${who(a.name)}</div><strong>${score[0]} : ${score[1]}</strong><div>${who(b.name)}${face(b.name)}</div>
+    <span class="tug"><i style="width:${score[0] / all * 100}%"></i></span>${score[2] ? `<p>비긴 항목 ${score[2]}개</p>` : ""}`;
+  $("#vsboards").innerHTML = html;
+}
+function duel(a, b) {
+  vsa.value = a;
+  if (b) vsb.value = b;
+  if (vsa.value === vsb.value) vsb.value = play.find(r => r.name !== a).name;
+  versus();
+}
+vsa.onchange = () => duel(vsa.value);
+vsb.onchange = () => { if (vsa.value === vsb.value) vsa.value = play.find(r => r.name !== vsb.value).name; versus(); };
+$("#vsswap").onclick = () => duel(vsb.value, vsa.value);
+
+// 개인 연대기: 킬 기록과 마지막 접속까지 합친다
+function story(p) {
+  const rows = [...p.story];
+  for (const f of fights) {
+    const c = f.length > 1 ? `${f.length}번 ` : "";
+    if (f[0].by === p.name) rows.push([f[0].t, `${f[0].to} ${c}처치`, f === fights[0] ? 1 : 0]);
+    if (f[0].to === p.name) rows.push([f[0].t, `${f[0].by}에게 ${c}죽음`, 0]);
+  }
+  if (p.last) rows.push([p.last, "마지막 접속 종료", 0]);
+  rows.sort((a, b) => a[0].localeCompare(b[0]));
+  let d = "";
+  return `<ol class="story">${rows.map(([t, text, one]) => {
+    const head = day(t) !== d ? `<li class="day">${d = day(t)}</li>` : "";
+    return `${head}<li><time datetime="${t.replace(" ", "T")}">${clock(t)}</time><span>${esc(text)}${one ? " <b>서버 최초</b>" : ""}</span></li>`;
+  }).join("")}</ol>`;
+}
+
 // 내 닉네임 강조
 const me = $("#me");
 me.innerHTML += P.map(p => p.name).sort((a, b) => a.localeCompare(b)).map(x => `<option>${esc(x)}</option>`).join("");
 try { me.value = localStorage.getItem("gs5-me") || ""; } catch {}
 if (me.selectedIndex < 0) me.value = "";
 function mark() { document.querySelectorAll("[data-name]").forEach(e => e.classList.toggle("me", !!me.value && e.dataset.name === me.value)); }
-me.onchange = () => { try { localStorage.setItem("gs5-me", me.value); } catch {} mark(); };
+me.onchange = () => { try { localStorage.setItem("gs5-me", me.value); } catch {} mark(); if (me.value) duel(me.value); };
+// 처음에는 서로 가장 많이 싸운 두 사람을 보여 준다
+if (D.pvp.length) duel(D.pvp[0].by, D.pvp[0].to); else duel(play[0].name);
+if (me.value) duel(me.value);
 
 // 플레이어 창
 function profile(name) {
@@ -246,14 +353,21 @@ function profile(name) {
   }).filter(Boolean).sort((a, b) => a.r.rank - b.r.rank);
   const g = given[name];
   $("#pbody").innerHTML = `<div class="phead">${face(name)}<div><h2 id="pname">${esc(name)}</h2><p>${g ? g.title + ", " : ""}${wins[name].length}관왕</p></div></div>
-    <table><thead><tr><th>항목</th><th>기록</th><th>순위</th></tr></thead><tbody>${all.map(x => `<tr class="${x.r.rank === 1 ? "top" : ""}"><th scope="row">${x.t}</th><td>${fmt(x.r.v, x.u)}</td><td>${x.r.rank}위 / ${x.of}명</td></tr>`).join("")}</tbody></table>`;
-  $("#profile").showModal(); $("#profile").scrollTop = 0;
+    <div class="tabs" role="group" aria-label="보기"><button type="button" data-ptab="0" aria-pressed="true">순위</button><button type="button" data-ptab="1" aria-pressed="false">연대기</button><button type="button" data-duel="${esc(name)}">1:1 비교</button></div>
+    <table><thead><tr><th>항목</th><th>기록</th><th>순위</th></tr></thead><tbody>${all.map(x => `<tr class="${x.r.rank === 1 ? "top" : ""}"><th scope="row">${x.t}</th><td>${fmt(x.r.v, x.u)}</td><td>${x.r.rank}위 / ${x.of}명</td></tr>`).join("")}</tbody></table><div id="pstory" hidden>${story(P.find(p => p.name === name))}</div>`;
+  if (!$("#profile").open) $("#profile").showModal(); $("#profile").scrollTop = 0;
 }
 document.addEventListener("click", e => {
   const w = e.target.closest("[data-who]"), h = e.target.closest("[data-heat]"), m = e.target.closest(".more");
   if (w) profile(w.dataset.who);
   if (h) { document.querySelectorAll("[data-heat]").forEach(b => b.setAttribute("aria-pressed", b === h)); heat(h.dataset.heat); }
   if (m) { const o = m.previousElementSibling; o.hidden = !o.hidden; m.setAttribute("aria-expanded", !o.hidden); m.textContent = o.hidden ? `나머지 ${m.dataset.rest}명 보기` : "접기"; }
+  const pt = e.target.closest("[data-ptab]"), du = e.target.closest("[data-duel]");
+  if (pt) {
+    document.querySelectorAll("[data-ptab]").forEach(b => b.setAttribute("aria-pressed", b === pt));
+    $("#pbody table").hidden = pt.dataset.ptab === "1"; $("#pstory").hidden = pt.dataset.ptab === "0";
+  }
+  if (du) { duel(du.dataset.duel); $("#profile").close(); $("#versus").scrollIntoView(); }
   if (e.target === $("#profile")) e.target.close();
 });
 const tip = $("#tip");
