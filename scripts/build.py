@@ -174,6 +174,7 @@ def player(folder, names):
     return {
         "name": folder.name, "s": s, "hours": [round(h) for h in hours],
         "days": {str(d): round(v) for d, v in sorted(days.items())},
+        "deaths": dict(deaths.most_common()),
     }, deaths, kills, near, sum((b - a).total_seconds() for a, b in sess), (sess[-1][1] if sess else None)
 
 

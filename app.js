@@ -83,11 +83,13 @@ const CATS = [
 ];
 const isRace = k => k.startsWith("r_");
 
-function ranking(key, low = isRace(key), keepZero = false) {
-  const list = P.filter(p => p.s[key] != null && (keepZero || p.s[key] > 0))
-    .map(p => ({ name: p.name, v: p.s[key] })).sort((a, b) => low ? a.v - b.v : b.v - a.v);
+function rank(list, low) {
+  list.sort((a, b) => low ? a.v - b.v : b.v - a.v);
   list.forEach((r, i) => r.rank = i && list[i - 1].v === r.v ? list[i - 1].rank : i + 1);
   return list;
+}
+function ranking(key, low = isRace(key), keepZero = false) {
+  return rank(P.filter(p => p.s[key] != null && (keepZero || p.s[key] > 0)).map(p => ({ name: p.name, v: p.s[key] })), low);
 }
 
 // 닉네임으로 만드는 8x8 얼굴
@@ -128,17 +130,28 @@ $("#totals").innerHTML = [["플레이타임 합계", n(Math.round(sum("play") / 
   ["캔 블록", n(sum("dug")) + "개"], ["이동 거리", n(Math.round(sum("dist"))) + "km"]]
   .map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
 
+// 순위판 한 장: 5위까지 보이고 나머지는 접어 둔다
+function card(title, desc, l, u) {
+  if (!l.length) return "";
+  const m = maxOf(l), rest = l.length - 5;
+  return `<article class="card"><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ""}<ol class="rows">${l.slice(0, 5).map(r => row(r, m, u)).join("")}</ol>${
+    rest > 0 ? `<ol class="rows" hidden>${l.slice(5).map(r => row(r, m, u)).join("")}</ol><button type="button" class="more" aria-expanded="false" data-rest="${rest}">나머지 ${rest}명 보기</button>` : ""}</article>`;
+}
+
 // 플레이타임과 순위판
 const play = ranking("play");
 $("#playrows").innerHTML = play.map(r => row(r, maxOf(play), "t", true)).join("");
 $("#boards").innerHTML = CATS.map(([label, id, list]) => `<section id="${id}"><h2>${label}</h2>${id === "speed" ? '<p class="lead">본인 플레이타임 기준, 짧을수록 높은 순위입니다.</p>' : ""}<div class="grid">${
-  list.map(([k, title, desc, u]) => {
-    const l = ranking(k); if (!l.length) return "";
-    const m = maxOf(l), rest = l.length - 5;
-    return `<article class="card"><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ""}<ol class="rows">${l.slice(0, 5).map(r => row(r, m, u)).join("")}</ol>${
-      rest > 0 ? `<ol class="rows" hidden>${l.slice(5).map(r => row(r, m, u)).join("")}</ol><button type="button" class="more" aria-expanded="false" data-rest="${rest}">나머지 ${rest}명 보기</button>` : ""}</article>`;
-  }).join("")}</div></section>`).join("");
-$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["칭호", "titles"], ["접속 시간", "when"], ...CATS, ["사람 사이", "people"]]
+  list.map(([k, title, desc, u]) => card(title, desc, ranking(k), u)).join("")}</div></section>`).join("");
+
+// 사망 원인별: 세 번 이상 나온 원인은 순위판, 나머지는 한 카드에 모은다
+const byCause = c => rank(P.filter(p => p.deaths[c]).map(p => ({ name: p.name, v: p.deaths[c] })), false);
+const rare = D.causes.filter(([, v]) => v < 3);
+$("#fight").insertAdjacentHTML("afterend", `<section id="deaths"><h2>사망 원인별</h2><p class="lead">무엇에게 누가 가장 많이 죽었는지 보여 줍니다.</p><div class="grid">${
+  D.causes.filter(([, v]) => v >= 3).map(([c, v]) => card(esc(c), `모두 합쳐 ${n(v)}번`, byCause(c), "번")).join("")}${
+  rare.length ? `<article class="card"><h3>희귀한 죽음</h3><p>모두 합쳐 한두 번뿐인 원인</p><ul class="rare">${
+    rare.map(([c]) => `<li><span>${esc(c)}</span><span>${byCause(c).map(r => who(r.name) + (r.v > 1 ? ` ${r.v}번` : "")).join(", ")}</span></li>`).join("")}</ul></article>` : ""}</div></section>`);
+$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["칭호", "titles"], ["접속 시간", "when"], ...CATS.slice(0, 2), ["사망 원인", "deaths"], ...CATS.slice(2), ["사람 사이", "people"]]
   .map(([l, id]) => `<a href="#${id}">${l}</a>`).join("");
 
 // 관왕: 플레이타임과 모든 순위판의 1위 수 (공동 1위 포함)
@@ -147,7 +160,7 @@ const wins = Object.fromEntries(P.map(p => [p.name, []]));
 for (const [k, t] of BOARDS) for (const r of ranking(k)) if (r.rank === 1) wins[r.name].push(t);
 const crowns = play.map(r => ({ name: r.name, v: wins[r.name].length })).sort((a, b) => b.v - a.v);
 crowns.forEach((r, i) => r.rank = i && crowns[i - 1].v === r.v ? crowns[i - 1].rank : i + 1);
-$("#crownlead").textContent = `순위 ${BOARDS.length}개에서 1위를 차지한 횟수입니다. 공동 1위도 세고, 사망 횟수처럼 자랑하기 어려운 1위도 셉니다.`;
+$("#crownlead").textContent = `순위 ${BOARDS.length}개에서 1위를 차지한 횟수입니다. 공동 1위도 세고, 사망 횟수처럼 자랑하기 어려운 1위도 셉니다. 사망 원인별 순위와 사람 사이 기록은 세지 않습니다.`;
 $("#crownrows").innerHTML = crowns.map(r => row(r, maxOf(crowns), "관왕", true)
   .replace("</li>", `<p class="wins">${wins[r.name].join(", ") || "아직 1위가 없습니다"}</p></li>`)).join("");
 

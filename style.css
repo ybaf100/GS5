@@ -86,3 +86,4 @@ dialog tr.top th,dialog tr.top td{font-weight:700}
 .big li{grid-template-columns:1.6em 28px minmax(0,1fr) auto}
 .big .face{width:28px;height:28px}.big .track{grid-column:3/-1;order:1;height:8px}.big .wins{order:2}
 html{scroll-padding-top:6.5rem}section{padding-top:44px}}
+.rare li{display:grid;grid-template-columns:9em minmax(0,1fr);gap:8px;padding:5px 6px}
