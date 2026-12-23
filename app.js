@@ -147,7 +147,7 @@ $("#fight").insertAdjacentHTML("afterend", `<section id="deaths"><h2>사망 원�
   D.causes.filter(([, v]) => v >= 3).map(([c, v]) => card(esc(c), `모두 합쳐 ${n(v)}번`, byCause(c), "번")).join("")}${
   rare.length ? `<article class="card"><h3>희귀한 죽음</h3><p>모두 합쳐 한두 번뿐인 원인</p><ul class="rare">${
     rare.map(([c]) => `<li><span>${esc(c)}</span><span>${byCause(c).map(r => who(r.name) + (r.v > 1 ? ` ${r.v}번` : "")).join(", ")}</span></li>`).join("")}</ul></article>` : ""}</div></section>`);
-$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["칭호", "titles"], ["접속 시간", "when"], ...CATS.slice(0, 2), ["사망 원인", "deaths"], ...CATS.slice(2), ["사람 사이", "people"]]
+$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["칭호", "titles"], ["접속 시간", "when"], ...CATS.slice(0, 2), ["사망 원인", "deaths"], ...CATS.slice(2), ["사람 사이", "people"], ["킬 기록", "kills"]]
   .map(([l, id]) => `<a href="#${id}">${l}</a>`).join("");
 
 // 관왕: 플레이타임과 모든 순위판의 1위 수 (공동 1위 포함)
@@ -207,6 +207,25 @@ const plain = (id, list, u) => {
 };
 plain("#pairs", D.pairs.slice(0, 8).map(x => ({ html: `${who(x.a)}, ${who(x.b)}`, v: x.sec })), "t");
 plain("#pvp", D.pvp.slice(0, 8).map(x => ({ html: `${who(x.by)} → ${who(x.to)}`, v: x.n })), "번");
+
+// 플레이어 킬 기록: 같은 두 사람의 처치가 5분 안에 이어지면 한 교전으로 묶는다
+const at = k => Date.parse(k.t.replace(" ", "T") + "Z");
+const fights = [];
+for (const k of D.kills) {
+  const f = fights.at(-1), last = f?.at(-1);
+  if (last && last.by === k.by && last.to === k.to && at(k) - at(last) <= 300000) f.push(k); else fights.push([k]);
+}
+const uniq = a => [...new Set(a)].join(", ");
+const life = k => `죽기 전 생존 ${k.life ? F.t(k.life) : "1초 미만"}`;
+$("#killlead").textContent = `${D.kills.length}번의 처치를 시간순으로 적었습니다. 같은 두 사람이 5분 안에 이어 간 처치는 한 교전으로 묶었습니다.`;
+$("#killlog").innerHTML = fights.map((f, i) => {
+  const a = f[0], [d, t] = a.t.split(" "), many = f.length > 1;
+  const span = (at(f.at(-1)) - at(a)) / 1000;
+  return `<li><time datetime="${a.t.replace(" ", "T")}">${+d.slice(5, 7)}월 ${+d.slice(8)}일 ${t.slice(0, 5)}</time>
+    <div><p class="vs">${face(a.by)}${who(a.by)}<span>→</span>${face(a.to)}${who(a.to)}${many ? `<b>${f.length}번</b>` : ""}</p>
+    <p class="note">${i ? "" : "서버 첫 킬, "}${uniq(f.map(k => k.how))}, ${uniq(f.map(k => k.world))}, ${many ? `${F.t(span)} 동안 ${f.length}번 처치` : life(a)}</p>${
+    many ? `<details><summary>한 건씩 보기</summary><ol>${f.map(k => `<li>${k.t.slice(11)}, ${life(k)}</li>`).join("")}</ol></details>` : ""}</div></li>`;
+}).join("");
 
 // 내 닉네임 강조
 const me = $("#me");

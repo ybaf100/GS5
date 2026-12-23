@@ -97,12 +97,28 @@ def cause(msg, names):
     return {"ender_pearl": "엔더 진주", "불탐": "불"}.get(plain, plain)
 
 
+HOW = {"player_attack": "직접 공격", "spear": "창", "fall": "낙하", "mob_attack": "몹 공격"}
+
+
+def kill_log(victim, evts, names):
+    """다른 플레이어에게 죽은 기록. 좌표는 빼고 차원 이름만 남긴다."""
+    for t, msg in evts:
+        m = re.match(r"사망 #\d+ · 원인 (.*?) · 이번 목숨 (.*?) · 레벨 \d+ · (\S+)", msg)
+        tags = re.findall(r"\(([^)]+)\)", m[1]) if m else []
+        if tags and tags[-1] in names:
+            how = HOW.get(tags[0], m[1].split(" (")[0])
+            yield {"t": f"{t:%Y-%m-%d %H:%M:%S}", "by": tags[-1], "to": victim,
+                   "how": how, "life": dur(m[2]), "world": m[3]}
+
+
 def player(folder, names):
     text = (folder / "통계.txt").read_text(encoding="utf-8-sig")
     evts = list(events(folder / "타임라인.log"))
     sess = sessions(evts)
     days, hours = spread(sess)
     deaths = Counter(cause(m, names) for _, m in evts if m.startswith("사망 #"))
+
+    pk_log = list(kill_log(folder.name, evts, names))
 
     num = lambda pat: find(pat, text)
     time = lambda pat: find(pat, text, dur)
@@ -175,7 +191,7 @@ def player(folder, names):
         "name": folder.name, "s": s, "hours": [round(h) for h in hours],
         "days": {str(d): round(v) for d, v in sorted(days.items())},
         "deaths": dict(deaths.most_common()),
-    }, deaths, kills, near, sum((b - a).total_seconds() for a, b in sess), (sess[-1][1] if sess else None)
+    }, deaths, kills, pk_log, near, sum((b - a).total_seconds() for a, b in sess), (sess[-1][1] if sess else None)
 
 
 def main():
@@ -184,11 +200,12 @@ def main():
     root = Path(sys.argv[1]) / "플레이어"
     folders = sorted(p for p in root.iterdir() if (p / "통계.txt").exists())
     names = {p.name for p in folders}
-    players, causes, pvp, pairs, last = [], Counter(), [], defaultdict(int), []
+    players, causes, pvp, log, pairs, last = [], Counter(), [], [], defaultdict(int), []
     for f in folders:
-        p, deaths, kills, near, logged, end = player(f, names)
+        p, deaths, kills, pk_log, near, logged, end = player(f, names)
         players.append(p)
         causes += deaths
+        log += pk_log
         pvp += [{"by": p["name"], "to": k, "n": n} for k, n in kills.items()]
         for n, sec in near.items():
             key = tuple(sorted((p["name"], n)))
@@ -203,6 +220,7 @@ def main():
         "players": players,
         "causes": causes.most_common(),
         "pvp": sorted(pvp, key=lambda x: -x["n"]),
+        "kills": sorted(log, key=lambda x: x["t"]),
         "pairs": [{"a": a, "b": b, "sec": s} for (a, b), s in sorted(pairs.items(), key=lambda x: -x[1])],
     }
     OUT.write_text("window.GS5 = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n",
