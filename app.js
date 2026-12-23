@@ -113,7 +113,7 @@ function face(name) {
   return faces[name] = `<svg class="face" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
 }
 const who = name => `<button type="button" class="who" data-who="${esc(name)}">${esc(name)}</button>`;
-const track = (v, max) => `<span class="track"><i style="width:${v / max * 100}%"></i></span>`;
+const track = (v, max) => `<span class="track"><i style="width:${v / max * 100}%;min-width:${v ? 2 : 0}px"></i></span>`;
 const row = (r, max, u, big) => {
   const val = `<span class="val">${fmt(r.v, u)}</span>`, bar = track(r.v, max);
   return `<li data-name="${esc(r.name)}"><span class="rank">${r.rank}</span>${face(r.name)}${who(r.name)}${big ? bar + val : val + bar}</li>`;
@@ -138,8 +138,18 @@ $("#boards").innerHTML = CATS.map(([label, id, list]) => `<section id="${id}"><h
     return `<article class="card"><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ""}<ol class="rows">${l.slice(0, 5).map(r => row(r, m, u)).join("")}</ol>${
       rest > 0 ? `<ol class="rows" hidden>${l.slice(5).map(r => row(r, m, u)).join("")}</ol><button type="button" class="more" aria-expanded="false" data-rest="${rest}">나머지 ${rest}명 보기</button>` : ""}</article>`;
   }).join("")}</div></section>`).join("");
-$("#nav").innerHTML = [["플레이타임", "play"], ["칭호", "titles"], ["접속 시간", "when"], ...CATS, ["사람 사이", "people"]]
+$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["칭호", "titles"], ["접속 시간", "when"], ...CATS, ["사람 사이", "people"]]
   .map(([l, id]) => `<a href="#${id}">${l}</a>`).join("");
+
+// 관왕: 플레이타임과 모든 순위판의 1위 수 (공동 1위 포함)
+const BOARDS = [["play", "플레이타임", "", "t"], ...CATS.flatMap(c => c[2])].filter(b => ranking(b[0]).length);
+const wins = Object.fromEntries(P.map(p => [p.name, []]));
+for (const [k, t] of BOARDS) for (const r of ranking(k)) if (r.rank === 1) wins[r.name].push(t);
+const crowns = play.map(r => ({ name: r.name, v: wins[r.name].length })).sort((a, b) => b.v - a.v);
+crowns.forEach((r, i) => r.rank = i && crowns[i - 1].v === r.v ? crowns[i - 1].rank : i + 1);
+$("#crownlead").textContent = `순위 ${BOARDS.length}개에서 1위를 차지한 횟수입니다. 공동 1위도 세고, 사망 횟수처럼 자랑하기 어려운 1위도 셉니다.`;
+$("#crownrows").innerHTML = crowns.map(r => row(r, maxOf(crowns), "관왕", true)
+  .replace("</li>", `<p class="wins">${wins[r.name].join(", ") || "아직 1위가 없습니다"}</p></li>`)).join("");
 
 // 칭호: 앞쪽 후보가 우선, 1위 후보가 적은 사람부터 고른다
 const TITLES = [
@@ -200,12 +210,12 @@ me.onchange = () => { try { localStorage.setItem("gs5-me", me.value); } catch {}
 
 // 플레이어 창
 function profile(name) {
-  const all = [["play", "플레이타임", "", "t"], ...CATS.flatMap(c => c[2])].map(([k, t, , u]) => {
+  const all = BOARDS.map(([k, t, , u]) => {
     const l = ranking(k), r = l.find(x => x.name === name);
     return r && { t, r, u, of: l.length };
   }).filter(Boolean).sort((a, b) => a.r.rank - b.r.rank);
   const g = given[name];
-  $("#pbody").innerHTML = `<div class="phead">${face(name)}<div><h2 id="pname">${esc(name)}</h2><p>${g ? g.title + ", " : ""}1위 ${all.filter(x => x.r.rank === 1).length}개</p></div></div>
+  $("#pbody").innerHTML = `<div class="phead">${face(name)}<div><h2 id="pname">${esc(name)}</h2><p>${g ? g.title + ", " : ""}${wins[name].length}관왕</p></div></div>
     <table><thead><tr><th>항목</th><th>기록</th><th>순위</th></tr></thead><tbody>${all.map(x => `<tr class="${x.r.rank === 1 ? "top" : ""}"><th scope="row">${x.t}</th><td>${fmt(x.r.v, x.u)}</td><td>${x.r.rank}위 / ${x.of}명</td></tr>`).join("")}</tbody></table>`;
   $("#profile").showModal(); $("#profile").scrollTop = 0;
 }
