@@ -284,8 +284,9 @@ const SHAME = new Set(["death", "deathrate", "taken", "afk", "afkPct", "blink", 
 const groups = [["접속", [["play", "플레이타임", "", "t"], ...CATS[0][2]]], ...CATS.slice(1).map(c => [c[0], c[2]])]
   .map(([t, l]) => [t, l.filter(b => !SHAME.has(b[0]))]);
 groups.push(["점수에 넣지 않은 기록", BOARDS.filter(b => SHAME.has(b[0])), true]);
+const byName = [...play].sort((a, b) => a.name.localeCompare(b.name, "en"));
 const vsa = $("#vsa"), vsb = $("#vsb");
-vsa.innerHTML = vsb.innerHTML = play.map(r => `<option>${esc(r.name)}</option>`).join("");
+vsa.innerHTML = vsb.innerHTML = byName.map(r => `<option>${esc(r.name)}</option>`).join("");
 function versus() {
   const a = P.find(p => p.name === vsa.value), b = P.find(p => p.name === vsb.value), score = [0, 0, 0];
   const html = groups.map(([t, list, off]) => {
@@ -342,7 +343,7 @@ function story(p) {
 
 // 화면 나누기: 주소의 #이름으로 화면을 고른다
 const VIEWS = [
-  ["선수", [["pick", ""]]],
+  ["플레이어", [["pick", ""]]],
   ["비교", [["versus", ""]]],
   ["순위", [["play", "플레이타임"], ["crowns", "관왕"], ["titles", "칭호"], ["join", "접속"], ["fight", "전투"], ["deaths", "사망 원인"], ["silly", "허무한 죽음"], ["explore", "탐험"], ["life", "채굴·생활"], ["speed", "가장 빨리"]]],
   ["서버 기록", [["first", "최초 기록"], ["when", "접속 시간"], ["power", "강화 경쟁"], ["people", "사람 사이"], ["kills", "킬 기록"], ["how", "집계 방법"]]],
@@ -361,10 +362,10 @@ function show(id) {
 }
 addEventListener("hashchange", () => show(location.hash.slice(1)));
 
-// 선수 고르기
+// 플레이어 고르기
 const STATS = [["play", "플레이타임", "t"], ["mob", "몹 처치", "마리"], ["pk", "플레이어 처치", "번"], ["dist", "이동 거리", "km"], ["dug", "캔 블록", "개"], ["adv", "도전과제", "개"], ["death", "사망", "번"]]
   .map(([k, t, u]) => [k, t, u, ranking(k, false, true)]);
-$("#roster").innerHTML = play.map(r => `<button type="button" data-pick="${esc(r.name)}" aria-pressed="false">${face(r.name)}<span>${esc(r.name)}</span></button>`).join("");
+$("#roster").innerHTML = byName.map(r => `<button type="button" data-pick="${esc(r.name)}" aria-pressed="false">${face(r.name)}<span>${esc(r.name)}</span></button>`).join("");
 const tiles = [...$("#roster").children];
 $("#stats").innerHTML = STATS.map(([, t]) => `<div><dt>${t}</dt><dd class="meter"><i></i></dd><dd class="num"></dd><dd class="rk"></dd></div>`).join("");
 let mine = "";
