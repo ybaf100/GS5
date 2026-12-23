@@ -88,27 +88,27 @@ function ranking(key, low = isRace(key), keepZero = false) {
   return rank(P.filter(p => p.s[key] != null && (keepZero || p.s[key] > 0)).map(p => ({ name: p.name, v: p.s[key] })), low);
 }
 
-// 닉네임으로 만드는 8x8 얼굴
-const faces = {};
+// 스킨에서 뽑은 8x8 얼굴 (scripts/faces.py가 만든 faces.js)
+const SKINS = window.GS5_FACES || {}, faces = {};
 function face(name) {
   if (faces[name]) return faces[name];
-  let h = 2166136261;
-  for (const c of name) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  const rnd = () => ((h = Math.imul(h ^ h >>> 15, 2246822507) + 1 | 0) >>> 0) / 4294967296;
-  rnd(); rnd();
-  const hue = P.findIndex(p => p.name === name) * 360 / P.length;
-  const hair = `hsl(${hue} 48% 32%)`, skin = `hsl(${hue} 38% 68%)`, eye = "#1b2320";
-  let r = `<path fill="${skin}" d="M0 0h8v8H0z"/>`;
-  const px = (x, y, c) => r += `<path fill="${c}" d="M${x} ${y}h1v1h-1z"/>`;
-  for (let x = 0; x < 4; x++) {
-    const len = 1 + Math.floor(rnd() * 2) + (x === 0 ? Math.floor(rnd() * 4) : 0);
-    for (let y = 0; y < len; y++) { px(x, y, hair); px(7 - x, y, hair); }
+  const c = Object.assign(document.createElement("canvas"), { width: 8, height: 8 }), g = c.getContext("2d");
+  const hex = SKINS[name] || "9a9a9a".repeat(64);
+  for (let i = 0; i < 64; i++) { g.fillStyle = "#" + hex.substr(i * 6, 6); g.fillRect(i % 8, i >> 3, 1, 1); }
+  return faces[name] = `<img class="face" width="8" height="8" alt="" src="${c.toDataURL()}">`;
+}
+// 스킨의 대표 색: 색상(0~360)과 선명한 정도(0.35~1)
+function tint(name) {
+  const hex = SKINS[name] || "";
+  let x = 0, y = 0;
+  for (let i = 0; i < hex.length; i += 6) {
+    const [r, g, b] = [0, 2, 4].map(k => parseInt(hex.substr(i + k, 2), 16) / 255);
+    x += r - (g + b) / 2; y += Math.sqrt(3) / 2 * (g - b);
   }
-  for (const x of [1, 6]) px(x, 4, "#fff");
-  for (const x of [2, 5]) px(x, 4, eye);
-  const mouth = Math.floor(rnd() * 3);
-  for (let x = 3 - (mouth > 0); x <= 4 + (mouth > 0); x++) px(x, 6, mouth === 2 ? hair : eye);
-  return faces[name] = `<svg class="face" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+  const vivid = Math.hypot(x, y) / 64;
+  // 무채색 스킨은 옅은 청회색으로 둔다
+  if (vivid < .01) return { hue: 215, vivid: .35 };
+  return { hue: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, vivid: Math.min(1, .35 + vivid * 5) };
 }
 const who = name => `<button type="button" class="who" data-who="${esc(name)}">${esc(name)}</button>`;
 const track = (v, max) => `<span class="track"><i style="width:${v / max * 100}%;min-width:${v ? 2 : 0}px"></i></span>`;
@@ -151,8 +151,6 @@ $("#fight").insertAdjacentHTML("afterend", `<section id="deaths"><h2>사망 원�
   common.map(([c, v]) => card(esc(c), `모두 합쳐 ${n(v)}번`, byCause(c), "번")).join("")}${
   rare.length ? `<article class="card"><h3>희귀한 죽음</h3><p>모두 합쳐 한두 번뿐인 원인</p><ul class="rare">${
     rare.map(([c]) => `<li><span>${esc(c)}</span><span>${byCause(c).map(r => who(r.name) + (r.v > 1 ? ` ${r.v}번` : "")).join(", ")}</span></li>`).join("")}</ul></article>` : ""}</div></section>`);
-$("#nav").innerHTML = [["플레이타임", "play"], ["관왕", "crowns"], ["1:1 비교", "versus"], ["최초 기록", "first"], ["접속", "when"], ["전투", "fight"], ["사망 원인", "deaths"], ...CATS.slice(2), ["강화", "power"], ["사람 사이", "people"]]
-  .map(([l, id]) => `<a href="#${id}">${l}</a>`).join("");
 
 // 관왕: 플레이타임과 모든 순위판의 1위 수 (공동 1위 포함)
 const BOARDS = [["play", "플레이타임", "", "t"], ...CATS.flatMap(c => c[2]), ["artist", "데드 아티스트", "", "번"]].filter(b => ranking(b[0]).length);
@@ -307,14 +305,22 @@ function versus() {
     <span class="tug"><i style="width:${score[0] / all * 100}%"></i></span>${score[2] ? `<p>비긴 항목 ${score[2]}개</p>` : ""}`;
   $("#vsboards").innerHTML = html;
 }
+// 화면을 두 사람의 색으로 반씩 나눈다. 색이 비슷하면 오른쪽을 어둡게 해서 구분한다
+function paint(a, b) {
+  const A = tint(a), B = tint(b), gap = Math.abs((A.hue - B.hue + 540) % 360 - 180), near = gap < 50, s = $("#versus").style;
+  const tone = (t, l, c) => `oklch(from hsl(${t.hue} 60% 50%) ${l} ${c * t.vivid} h)`;
+  s.setProperty("--ca", tone(A, .84, .125)); s.setProperty("--cb", tone(B, near ? .66 : .84, .125));
+  s.setProperty("--fill", `light-dark(${tone(A, .55, .15)}, ${tone(A, .76, .13)})`);
+  if (near) s.removeProperty("--duel"); else s.setProperty("--duel", `light-dark(${tone(B, .55, .15)}, ${tone(B, .76, .13)})`);
+}
 function duel(a, b) {
   vsa.value = a;
   if (b) vsb.value = b;
   if (vsa.value === vsb.value) vsb.value = play.find(r => r.name !== a).name;
-  versus();
+  versus(); paint(vsa.value, vsb.value);
 }
 vsa.onchange = () => duel(vsa.value);
-vsb.onchange = () => { if (vsa.value === vsb.value) vsa.value = play.find(r => r.name !== vsb.value).name; versus(); };
+vsb.onchange = () => { if (vsa.value === vsb.value) vsa.value = play.find(r => r.name !== vsb.value).name; versus(); paint(vsa.value, vsb.value); };
 $("#vsswap").onclick = () => duel(vsb.value, vsa.value);
 
 // 개인 연대기: 킬 기록과 마지막 접속까지 합친다
@@ -334,16 +340,61 @@ function story(p) {
   }).join("")}</ol>`;
 }
 
-// 내 닉네임 강조
-const me = $("#me");
-me.innerHTML += P.map(p => p.name).sort((a, b) => a.localeCompare(b)).map(x => `<option>${esc(x)}</option>`).join("");
-try { me.value = localStorage.getItem("gs5-me") || ""; } catch {}
-if (me.selectedIndex < 0) me.value = "";
-function mark() { document.querySelectorAll("[data-name]").forEach(e => e.classList.toggle("me", !!me.value && e.dataset.name === me.value)); }
-me.onchange = () => { try { localStorage.setItem("gs5-me", me.value); } catch {} mark(); if (me.value) duel(me.value); };
-// 처음에는 서로 가장 많이 싸운 두 사람을 보여 준다
-if (D.pvp.length) duel(D.pvp[0].by, D.pvp[0].to); else duel(play[0].name);
-if (me.value) duel(me.value);
+// 화면 나누기: 주소의 #이름으로 화면을 고른다
+const VIEWS = [
+  ["선수", [["pick", ""]]],
+  ["비교", [["versus", ""]]],
+  ["순위", [["play", "플레이타임"], ["crowns", "관왕"], ["titles", "칭호"], ["join", "접속"], ["fight", "전투"], ["deaths", "사망 원인"], ["silly", "허무한 죽음"], ["explore", "탐험"], ["life", "채굴·생활"], ["speed", "가장 빨리"]]],
+  ["서버 기록", [["first", "최초 기록"], ["when", "접속 시간"], ["power", "강화 경쟁"], ["people", "사람 사이"], ["kills", "킬 기록"], ["how", "집계 방법"]]],
+];
+$("#main").innerHTML = VIEWS.map(([t, s]) => `<a href="#${s[0][0]}">${t}</a>`).join("");
+const all = VIEWS.flatMap(v => v[1].map(s => s[0]));
+function show(id) {
+  if (!all.includes(id)) id = "pick";
+  const at = VIEWS.findIndex(v => v[1].some(s => s[0] === id)), subs = VIEWS[at][1];
+  for (const x of all) document.getElementById(x).hidden = x !== id;
+  [...$("#main").children].forEach((a, i) => i === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  $("#subs").hidden = subs.length < 2;
+  $("#subs").innerHTML = subs.length < 2 ? "" : subs.map(([x, t]) => `<a href="#${x}"${x === id ? ' aria-current="page"' : ""}>${t}</a>`).join("");
+  $("#subs [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+  scrollTo({ top: 0, behavior: "instant" });
+}
+addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+// 선수 고르기
+const STATS = [["play", "플레이타임", "t"], ["mob", "몹 처치", "마리"], ["pk", "플레이어 처치", "번"], ["dist", "이동 거리", "km"], ["dug", "캔 블록", "개"], ["adv", "도전과제", "개"], ["death", "사망", "번"]]
+  .map(([k, t, u]) => [k, t, u, ranking(k, false, true)]);
+$("#roster").innerHTML = play.map(r => `<button type="button" data-pick="${esc(r.name)}" aria-pressed="false">${face(r.name)}<span>${esc(r.name)}</span></button>`).join("");
+const tiles = [...$("#roster").children];
+$("#stats").innerHTML = STATS.map(([, t]) => `<div><dt>${t}</dt><dd class="meter"><i></i></dd><dd class="num"></dd><dd class="rk"></dd></div>`).join("");
+let mine = "";
+function mark() { document.querySelectorAll("[data-name]").forEach(e => e.classList.toggle("me", e.dataset.name === mine)); }
+function pick(name) {
+  const { hue, vivid } = tint(mine = name), root = document.documentElement.style;
+  root.setProperty("--h", hue); root.setProperty("--k", vivid);
+  mark(); duel(name);
+  tiles.forEach(b => b.setAttribute("aria-pressed", b.dataset.pick === name));
+  $("#hero").innerHTML = face(name);
+  $("#hero").classList.remove("hop"); void $("#hero").offsetWidth; $("#hero").classList.add("hop");
+  $("#nick").textContent = name;
+  $("#what").innerHTML = `<b>${given[name]?.title ?? "플레이어"}</b>, ${wins[name].length}관왕`;
+  $("#more").textContent = "모든 순위와 연대기"; $("#more").dataset.who = name;
+  STATS.forEach(([, , u, list], i) => {
+    const r = list.find(x => x.name === name), row = $("#stats").children[i];
+    row.classList.toggle("top", r?.rank === 1);
+    row.querySelector("i").style.width = `${r ? r.v / list[0].v * 100 : 0}%`;
+    row.querySelector(".num").textContent = r ? fmt(r.v, u) : "없음";
+    row.querySelector(".rk").textContent = r ? `${r.rank}위` : "";
+  });
+}
+// 직접 고른 사람은 기억해 두었다가 다음에 다시 보여 준다
+function choose(name) { try { localStorage.setItem("gs5-me", name); } catch {} pick(name); }
+$("#roster").onclick = e => { const b = e.target.closest("[data-pick]"); if (b) choose(b.dataset.pick); };
+$("#roster").onkeydown = e => {
+  const i = tiles.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (i < 0 || !d) return;
+  e.preventDefault(); const b = tiles[(i + d + tiles.length) % tiles.length]; b.focus(); choose(b.dataset.pick);
+};
 
 // 플레이어 창
 function profile(name) {
@@ -367,7 +418,7 @@ document.addEventListener("click", e => {
     document.querySelectorAll("[data-ptab]").forEach(b => b.setAttribute("aria-pressed", b === pt));
     $("#pbody table").hidden = pt.dataset.ptab === "1"; $("#pstory").hidden = pt.dataset.ptab === "0";
   }
-  if (du) { duel(du.dataset.duel); $("#profile").close(); $("#versus").scrollIntoView(); }
+  if (du) { duel(du.dataset.duel); $("#profile").close(); location.hash = "versus"; }
   if (e.target === $("#profile")) e.target.close();
 });
 const tip = $("#tip");
@@ -381,22 +432,11 @@ document.addEventListener("pointerover", e => {
 addEventListener("scroll", () => tip.hidden = true, { passive: true });
 heat("days");
 
-// 땅 단면
-const cv = $("#ground");
-function ground() {
-  const w = cv.width = Math.ceil(innerWidth / 8), hgt = cv.height = 14, c = cv.getContext("2d");
-  let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
-  const pick = a => a[Math.floor(rnd() * a.length)], ores = ["#5fd6cf", "#d9b08c", "#e8c84a", "#26282b", "#c4372f"];
-  let top = 3;
-  for (let x = 0; x < w; x++) {
-    if (rnd() < .22) top = Math.max(1, Math.min(5, top + (rnd() < .5 ? -1 : 1)));
-    for (let y = top; y < hgt; y++) {
-      const d = y - top;
-      c.fillStyle = d === 0 ? pick(["#57a042", "#4f9a3c", "#62ab4b"]) : d < 4 ? pick(["#7a5236", "#6d4930", "#855b3d"])
-        : rnd() < .06 ? pick(ores) : pick(["#77797a", "#6e7071", "#7f8182"]);
-      c.fillRect(x, y, 1, 1);
-    }
-  }
-}
-ground(); addEventListener("resize", ground);
+// 처음에는 서로 가장 많이 싸운 두 사람을 비교해 둔다
+if (D.pvp.length) duel(D.pvp[0].by, D.pvp[0].to);
+let saved = "";
+try { saved = localStorage.getItem("gs5-me") || ""; } catch {}
+pick(P.some(p => p.name === saved) ? saved : play[0].name);
+show(location.hash.slice(1));
+addEventListener("load", () => requestAnimationFrame(() => scrollTo({ top: 0, behavior: "instant" })));
 })();

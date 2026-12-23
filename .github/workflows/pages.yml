@@ -26,7 +26,7 @@ jobs:
       - name: 사이트 파일 모으기
         run: |
           mkdir _site
-          cp -r index.html style.css app.js data.js assets _site/
+          cp -r index.html style.css app.js data.js faces.js assets _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

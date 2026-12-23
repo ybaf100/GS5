@@ -10,20 +10,24 @@
 </head>
 <body>
 <header>
-  <canvas id="ground" aria-hidden="true"></canvas>
-  <div class="wrap hero">
-    <h1>GS5 서버 기록실</h1>
-    <p id="period"></p>
-    <dl id="totals"></dl>
-  </div>
+  <h1>GS5 서버 기록실</h1>
+  <nav id="main" aria-label="화면"></nav>
 </header>
-<div class="bar">
-  <div class="wrap">
-    <nav id="nav" aria-label="바로 가기"></nav>
-    <label>내 닉네임 <select id="me"><option value="">선택 안 함</option></select></label>
+<nav id="subs" aria-label="세부 항목" hidden></nav>
+<main>
+<section id="pick">
+  <div id="stage">
+    <div id="hero"></div>
+    <div id="sheet">
+      <h2 id="nick"></h2>
+      <p id="what"></p>
+      <dl id="stats"></dl>
+      <p id="acts"><button type="button" id="more"></button> <a href="#versus" id="fightbtn">1:1 비교하기</a></p>
+    </div>
   </div>
-</div>
-<main class="wrap">
+  <div id="roster" role="group" aria-label="플레이어 고르기, 플레이타임 순"></div>
+  <div id="foot"><p id="period"></p><dl id="totals"></dl></div>
+</section>
   <section id="play">
     <h2>플레이타임</h2>
     <p class="lead">이름을 누르면 그 플레이어의 모든 순위를 볼 수 있습니다.</p>
@@ -98,6 +102,7 @@
       <li>1:1 비교에서 '가장 빨리'는 시간이 짧은 쪽이 이깁니다. 사망이나 잠수처럼 자랑하기 어려운 기록은 보여 주기만 하고 점수에는 넣지 않습니다.</li>
       <li>'가장 빨리' 순위의 시간은 서버가 열린 뒤가 아니라 본인이 플레이한 시간 기준입니다.</li>
       <li>기록이 0인 사람은 순위에서 빠집니다. 좌표와 계정 정보는 싣지 않았습니다.</li>
+      <li>얼굴은 닉네임으로 찾은 마인크래프트 스킨에서 가져왔고, 화면 색도 그 스킨에서 뽑았습니다.</li>
     </ul>
   </section>
 </main>
@@ -107,6 +112,7 @@
 </dialog>
 <div id="tip" role="status" hidden></div>
 <script src="data.js"></script>
+<script src="faces.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
