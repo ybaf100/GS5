@@ -1,0 +1,5 @@
+logs/
+*.log
+*.zip
+통계.txt
+__pycache__/
